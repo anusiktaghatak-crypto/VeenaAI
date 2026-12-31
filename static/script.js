@@ -492,7 +492,20 @@ async function analyzeAudioFile() {
             body: formData
         });
 
-        const data = await response.json();
+        const responseText = await response.text();
+
+let data;
+
+try {
+    data = JSON.parse(responseText);
+} catch (error) {
+    console.error("Server returned non-JSON:", responseText);
+
+    throw new Error(
+        `Server returned HTML or invalid response (HTTP ${response.status}). ` +
+        "Check Render logs for the actual error."
+    );
+}
 
         if (!response.ok || !data.success) {
             throw new Error(data.error || "Audio analysis failed.");
