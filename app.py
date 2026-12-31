@@ -327,10 +327,12 @@ def analyze_audio():
         }), 500
 
     except ValueError as e:
+        print("AUDIO VALIDATION ERROR:", repr(e), flush=True)
+
         return jsonify({
-            "success": False,
-            "error": str(e)
-        }), 400
+        "success": False,
+        "error": str(e)
+    }), 400
 
     except Exception as e:
         print("Audio analysis error:", str(e))
