@@ -1,0 +1,9 @@
+
+Flask
+requests
+numpy
+librosa
+soundfile
+demucs
+torch
+torchaudio

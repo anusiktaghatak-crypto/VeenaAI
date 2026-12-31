@@ -1,0 +1,408 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Veena AI | Music to Indian Sargam</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+</head>
+
+<body>
+
+    <!-- Background decoration -->
+    <div class="background-glow"></div>
+
+    <!-- Main Container -->
+    <div class="main-container">
+
+        <!-- Header -->
+        <header class="header">
+
+            <div class="logo">
+                <div class="logo-icon">♫</div>
+                <div>
+                    <h1>Veena AI</h1>
+                    <p>Music into Indian Sargam</p>
+                </div>
+            </div>
+
+            <div class="header-tag">
+                <span class="status-dot"></span>
+                AI Music Assistant
+            </div>
+
+        </header>
+
+
+        <!-- Hero Section -->
+        <section class="hero">
+
+            <p class="hero-label">YOUR PERSONAL MUSIC ASSISTANT</p>
+
+            <h2>
+                Turn your favourite songs into
+                <span>musical notation.</span>
+            </h2>
+
+            <p class="hero-description">
+                Search for a song, select your instrument, and explore
+                its melody in Indian Sargam notation.
+            </p>
+
+        </section>
+
+
+        <!-- Search Card -->
+        <section class="search-card">
+
+            <div class="section-heading">
+                <span class="section-icon">⌕</span>
+
+                <div>
+                    <h3>Find Your Song</h3>
+                    <p>Search for any song using its name or artist.</p>
+                </div>
+            </div>
+
+
+            <!-- Song Search -->
+            <div class="search-box">
+
+                <input
+                    type="text"
+                    id="songSearch"
+                    placeholder="Enter song name, movie, or artist..."
+                    autocomplete="off"
+                >
+
+                <button
+                    class="search-btn"
+                    onclick="searchSong()"
+                    type="button"
+                >
+                    Search
+                </button>
+
+            </div>
+
+
+            <!-- Search Status -->
+            <p id="status" class="status-message">
+                Enter a song name to begin.
+            </p>
+
+
+            <!-- YouTube Search Results -->
+            <div id="searchResults" class="search-results"></div>
+
+<!-- YouTube Song Preview -->
+
+<section id="previewSection" class="preview-section" style="display: none;">
+
+    <div class="preview-header">
+        <div>
+            <p class="preview-label">NOW PLAYING</p>
+            <h3 id="previewTitle">Selected Song</h3>
+            <p id="previewChannel">YouTube Preview</p>
+        </div>
+
+        <div class="preview-badge">
+            <span>▶</span> Song Preview
+        </div>
+    </div>
+
+    <div class="video-container">
+        <iframe
+            id="youtubePlayer"
+            src=""
+            title="YouTube Song Preview"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowfullscreen>
+        </iframe>
+        <a
+    id="youtubeFallback"
+    href="#"
+    target="_blank"
+    rel="noopener noreferrer"
+    class="youtube-fallback"
+>
+    ▶ Watch on YouTube
+</a>
+    </div>
+
+</section>
+
+
+
+            <!-- Instrument Selection -->
+            <div class="instrument-section">
+
+                <label for="instrument">
+                    Choose Your Instrument
+                </label>
+
+                <div class="instrument-select-wrapper">
+
+                    <select id="instrument">
+
+                        <option value="veena">Veena</option>
+                        <option value="flute">Flute</option>
+                        <option value="guitar">Guitar</option>
+                        <option value="keyboard">Keyboard</option>
+                        <option value="violin">Violin</option>
+
+                    </select>
+
+                </div>
+
+                <p class="instrument-description">
+                    Select the instrument you want to play the melody on.
+                </p>
+
+            </div>
+
+
+            <!-- Generate Button -->
+            <button
+                class="generate-btn"
+                onclick="generateFromSearch()"
+                type="button"
+            >
+                <span>♫</span>
+                Generate Notation
+            </button>
+
+        </section>
+
+
+        <!-- Sample Testing Section -->
+        <section class="sample-card">
+
+            <div class="section-heading">
+
+                <span class="section-icon">♪</span>
+
+                <div>
+
+<section class="sample-card">
+    <div class="section-heading">
+        <span class="section-icon">♫</span>
+        <div>
+            <h3>Analyze Your Song</h3>
+            <p>Upload a song to generate Indian Sargam notation.</p>
+        </div>
+    </div>
+
+    <div class="audio-upload-box">
+        <label for="audioFile">Choose your song (MP3 or WAV)</label>
+        <label for="tonic">Select your Sa (Tonic)</label>
+
+<select id="tonic">
+    <option value="C">C</option>
+    <option value="C#">C#</option>
+    <option value="D">D</option>
+    <option value="D#">D#</option>
+    <option value="E">E</option>
+    <option value="F">F</option>
+    <option value="F#">F#</option>
+    <option value="G">G</option>
+    <option value="G#">G#</option>
+    <option value="A">A</option>
+    <option value="A#">A#</option>
+    <option value="B">B</option>
+</select>
+        <input
+            type="file"
+            id="audioFile"
+            accept=".wav,.mp3,.flac,.ogg"
+        >
+
+        <button
+            class="sample-btn"
+            type="button"
+            onclick="analyzeAudioFile()"
+        >
+            ♫ Analyze Audio
+        </button>
+
+        <p id="uploadStatus" class="status-message">
+            Select an audio file to begin.
+        </p>
+    </div>
+</section>
+
+                    <h3>Test the Melody Engine</h3>
+                    <p>
+                        Try the sample melody to test Sargam detection
+                        without a real song.
+                    </p>
+                </div>
+
+            </div>
+
+            <button
+                class="sample-btn"
+                onclick="testSampleNotation()"
+                type="button"
+            >
+                Test Sample Notation
+            </button>
+
+        </section>
+
+
+        <!-- Notation Output Section -->
+        <section id="notation" class="notation-section">
+
+            <div class="notation-header">
+
+                <div>
+
+                    <p class="notation-label">YOUR MELODY</p>
+
+                    <h3 id="songTitle">
+                        Generated Notation
+                    </h3>
+
+                    <p class="notation-subtitle">
+                        Indian Sargam notation for your selected instrument
+                    </p>
+
+                </div>
+
+                <div class="notation-badge">
+                    <span>♫</span>
+                    <span id="instrumentName">Veena</span>
+                </div>
+
+            </div>
+
+
+            <!-- Notes Output -->
+            <div class="notation-content">
+
+                <div class="notation-title">
+                    <span>Sa</span>
+                    <span>Re</span>
+                    <span>Ga</span>
+                    <span>Ma</span>
+                    <span>Pa</span>
+                    <span>Dha</span>
+                    <span>Ni</span>
+                </div>
+
+                <div id="notes" class="notes-container">
+
+                    <p class="empty-notes">
+                        Your generated notes will appear here.
+                    </p>
+
+                </div>
+
+            </div>
+
+
+            <!-- Notation Actions -->
+            <div class="notation-actions">
+
+                <button
+                    class="copy-btn"
+                    onclick="copyNotes()"
+                    type="button"
+                >
+                    Copy Notes
+                </button>
+
+                <button
+                    class="download-btn"
+                    onclick="downloadNotes()"
+                    type="button"
+                >
+                    Download TXT
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- How It Works -->
+        <section class="how-it-works">
+
+            <h3>How Veena AI Works</h3>
+
+            <div class="steps">
+
+                <div class="step">
+
+                    <div class="step-number">01</div>
+
+                    <h4>Search</h4>
+
+                    <p>
+                        Find your favourite song using the search bar.
+                    </p>
+
+                </div>
+
+
+                <div class="step">
+
+                    <div class="step-number">02</div>
+
+                    <h4>Select</h4>
+
+                    <p>
+                        Choose a song and the instrument you want to play.
+                    </p>
+
+                </div>
+
+
+                <div class="step">
+
+                    <div class="step-number">03</div>
+
+                    <h4>Generate</h4>
+
+                    <p>
+                        Convert the melody into Indian Sargam notation.
+                    </p>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- Footer -->
+        <footer class="footer">
+
+            <div class="footer-logo">
+                ♫ Veena AI
+            </div>
+
+            <p>
+                Created for music lovers and aspiring musicians.
+            </p>
+
+            <p class="footer-note">
+                Sa · Re · Ga · Ma · Pa · Dha · Ni
+            </p>
+
+        </footer>
+
+    </div>
+
+
+    <!-- JavaScript -->
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+
+</body>
+</html>
