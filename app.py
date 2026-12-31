@@ -1,13 +1,11 @@
+
 import os
-import sys
 import uuid
-import shutil
-import subprocess
 from pathlib import Path
 
 import requests
-import soundfile as sf
 from flask import Flask, render_template, request, jsonify
+import soundfile as sf
 
 from melody import extract_sargam
 
@@ -18,12 +16,8 @@ app.config["MAX_CONTENT_LENGTH"] = 30 * 1024 * 1024
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_FOLDER = BASE_DIR / "uploads"
-SEPARATED_FOLDER = BASE_DIR / "separated"
 
 UPLOAD_FOLDER.mkdir(exist_ok=True)
-SEPARATED_FOLDER.mkdir(exist_ok=True)
-
-app.config["UPLOAD_FOLDER"] = str(UPLOAD_FOLDER)
 
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY")
 
@@ -37,62 +31,6 @@ def allowed_file(filename):
         "." in filename
         and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
     )
-
-
-def separate_vocals(audio_path):
-    audio_path = Path(audio_path).resolve()
-
-    if not audio_path.exists():
-        raise FileNotFoundError("Uploaded audio file not found.")
-
-    output_folder = SEPARATED_FOLDER / uuid.uuid4().hex
-    output_folder.mkdir(parents=True, exist_ok=True)
-
-    command = [
-        sys.executable,
-        "-m",
-        "demucs",
-        "--two-stems=vocals",
-        "-n",
-        "htdemucs",
-        "-d",
-        "cpu",
-        "-o",
-        str(output_folder),
-        str(audio_path),
-    ]
-
-    print("Starting Demucs vocal separation...")
-
-    result = subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        timeout=900,
-    )
-
-    if result.returncode != 0:
-        error_text = (
-            result.stderr[-3000:]
-            if result.stderr
-            else "Unknown Demucs error."
-        )
-
-        raise RuntimeError(f"Demucs failed:\n{error_text}")
-
-    vocals_path = (
-        output_folder
-        / "htdemucs"
-        / audio_path.stem
-        / "vocals.wav"
-    )
-
-    if not vocals_path.exists():
-        raise FileNotFoundError(
-            "Demucs completed but vocals.wav was not found."
-        )
-
-    return vocals_path, output_folder
 
 
 @app.route("/")
@@ -136,12 +74,10 @@ def search():
         response.raise_for_status()
 
         data = response.json()
-
         results = []
 
         for item in data.get("items", []):
             snippet = item.get("snippet", {})
-
             video_id = item.get("id", {}).get("videoId")
 
             thumbnails = snippet.get("thumbnails", {})
@@ -154,14 +90,8 @@ def search():
             if video_id:
                 results.append({
                     "videoId": video_id,
-                    "title": snippet.get(
-                        "title",
-                        "Untitled video"
-                    ),
-                    "channel": snippet.get(
-                        "channelTitle",
-                        "Unknown channel"
-                    ),
+                    "title": snippet.get("title", "Untitled video"),
+                    "channel": snippet.get("channelTitle", "Unknown channel"),
                     "thumbnail": thumbnail,
                 })
 
@@ -171,11 +101,11 @@ def search():
         })
 
     except requests.RequestException as e:
-        print("YouTube search error:", str(e))
+        print("YouTube search error:", str(e), flush=True)
 
         return jsonify({
             "success": False,
-            "error": "YouTube search failed. Please try again later."
+            "error": "YouTube search failed."
         }), 500
 
 
@@ -183,10 +113,7 @@ def search():
 def generate():
     return jsonify({
         "success": False,
-        "error": (
-            "Automatic YouTube audio transcription is not connected yet. "
-            "Please upload an audio file using Analyze Audio."
-        )
+        "error": "Please upload an audio file for Sargam analysis."
     }), 501
 
 
@@ -218,7 +145,7 @@ def generate_test():
         })
 
     except Exception as e:
-        print("Test melody error:", str(e))
+        print("Test melody error:", repr(e), flush=True)
 
         return jsonify({
             "success": False,
@@ -232,7 +159,7 @@ def analyze_audio():
     if "audio" not in request.files:
         return jsonify({
             "success": False,
-            "error": "No audio file was uploaded."
+            "error": "No audio file uploaded."
         }), 400
 
     file = request.files["audio"]
@@ -246,126 +173,83 @@ def analyze_audio():
     if not allowed_file(file.filename):
         return jsonify({
             "success": False,
-            "error": "Unsupported format. Upload WAV, MP3, FLAC, or OGG."
+            "error": "Upload WAV, MP3, FLAC, or OGG audio."
         }), 400
 
     extension = file.filename.rsplit(".", 1)[1].lower()
 
-    original_path = UPLOAD_FOLDER / (
+    audio_path = UPLOAD_FOLDER / (
         f"{uuid.uuid4().hex}.{extension}"
     )
 
-    separation_folder = None
-
     try:
-        file.save(str(original_path))
+        file.save(str(audio_path))
 
-        print("Audio uploaded successfully.")
+        print("Audio uploaded successfully.", flush=True)
 
-        try:
-            duration = sf.info(
-                str(original_path)
-            ).duration
+        audio_info = sf.info(str(audio_path))
+        duration = audio_info.duration
 
-        except Exception as audio_error:
-            raise ValueError(
-                "Could not read this audio file. "
-                "Try converting it to WAV or MP3."
-            ) from audio_error
+        print(f"Audio duration: {duration:.2f} seconds", flush=True)
 
         if duration > MAX_AUDIO_DURATION:
             return jsonify({
                 "success": False,
-                "error": (
-                    "Audio is too long. "
-                    "Please upload a clip under 2 minutes."
-                )
+                "error": "Audio must be 5 minutes or shorter."
             }), 400
 
         if duration < 1:
             return jsonify({
                 "success": False,
-                "error": (
-                    "Audio is too short. "
-                    "Please upload at least 1 second."
-                )
+                "error": "Audio is too short."
             }), 400
 
-        tonic = request.form.get(
-            "tonic",
-            "C"
-        ).strip()
+        tonic = request.form.get("tonic", "C").strip()
 
-        print(f"Audio duration: {duration:.2f} seconds")
-        print(f"Selected tonic: {tonic}")
-        print("Separating vocals...")
+        print(f"Selected tonic: {tonic}", flush=True)
+        print("Starting direct pitch analysis...", flush=True)
 
-        vocals_path, separation_folder = separate_vocals(
-            original_path
-        )
-
-        print("Analyzing separated vocals...")
-
+        # Analyze audio directly without Demucs vocal separation.
         notation = extract_sargam(
-            str(vocals_path),
+            str(audio_path),
             tonic=tonic
         )
 
+        print("Pitch analysis completed.", flush=True)
+
+        if not notation:
+            return jsonify({
+                "success": False,
+                "error": "No melody detected. Try a clearer audio clip."
+            }), 422
+
         return jsonify({
             "success": True,
-            "message": "Vocal analysis completed.",
+            "message": "Audio analysis completed.",
             "notation": notation
         })
 
-    except subprocess.TimeoutExpired:
-        return jsonify({
-            "success": False,
-            "error": (
-                "Vocal separation timed out. "
-                "Try a shorter audio file."
-            )
-        }), 500
-
-    except ValueError as e:
-        print("AUDIO VALIDATION ERROR:", repr(e), flush=True)
-
-        return jsonify({
-        "success": False,
-        "error": str(e)
-    }), 400
-
     except Exception as e:
-        print("Audio analysis error:", str(e))
+        print("Audio analysis error:", repr(e), flush=True)
 
         return jsonify({
             "success": False,
-            "error": (
-                "Audio analysis failed. "
-                "Check the Flask terminal for details."
-            )
+            "error": "Audio analysis failed. Check Render logs."
         }), 500
 
     finally:
-        if original_path.exists():
+        if audio_path.exists():
             try:
-                original_path.unlink()
-
-            except OSError as e:
-                print("Could not remove uploaded audio:", e)
-
-        if separation_folder and separation_folder.exists():
-            try:
-                shutil.rmtree(separation_folder)
-
-            except OSError as e:
-                print("Could not remove Demucs output:", e)
+                audio_path.unlink()
+            except OSError:
+                pass
 
 
 @app.errorhandler(413)
 def file_too_large(error):
     return jsonify({
         "success": False,
-        "error": "File is too large. Maximum upload size is 30 MB."
+        "error": "File too large. Maximum upload size is 30 MB."
     }), 413
 
 
