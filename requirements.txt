@@ -7,3 +7,4 @@ soundfile
 demucs
 torch
 torchaudio
+gunicorn
