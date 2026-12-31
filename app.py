@@ -29,7 +29,7 @@ YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY")
 
 ALLOWED_EXTENSIONS = {"wav", "mp3", "flac", "ogg"}
 
-MAX_AUDIO_DURATION = 120
+MAX_AUDIO_DURATION = 300
 
 
 def allowed_file(filename):
