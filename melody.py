@@ -4,34 +4,21 @@ import soundfile as sf
 
 
 SARGAM_NOTES = [
-    "Sa",
-    "Re (Komal)",
-    "Re",
-    "Ga (Komal)",
-    "Ga",
-    "Ma",
-    "Ma (Tivra)",
-    "Pa",
-    "Dha (Komal)",
-    "Dha",
-    "Ni (Komal)",
-    "Ni"
+    "Sa", "Re (Komal)", "Re", "Ga (Komal)",
+    "Ga", "Ma", "Ma (Tivra)", "Pa",
+    "Dha (Komal)", "Dha", "Ni (Komal)", "Ni"
 ]
 
 TONIC_FREQUENCIES = {
-    "C": 261.63,
-    "C#": 277.18,
-    "D": 293.66,
-    "D#": 311.13,
-    "E": 329.63,
-    "F": 349.23,
-    "F#": 369.99,
-    "G": 392.00,
-    "G#": 415.30,
-    "A": 440.00,
-    "A#": 466.16,
-    "B": 493.88
+    "C": 261.63, "C#": 277.18, "D": 293.66,
+    "D#": 311.13, "E": 329.63, "F": 349.23,
+    "F#": 369.99, "G": 392.00, "G#": 415.30,
+    "A": 440.00, "A#": 466.16, "B": 493.88
 }
+
+SAMPLE_RATE = 22050
+FRAME_LENGTH = 4096
+HOP_LENGTH = 512
 
 
 def frequency_to_sargam(frequency, tonic="C"):
@@ -44,12 +31,10 @@ def frequency_to_sargam(frequency, tonic="C"):
         raise ValueError(f"Unsupported tonic: {tonic}")
 
     semitones = 12 * np.log2(frequency / tonic_frequency)
-
     rounded = int(round(semitones))
-    note_index = rounded % 12
-    octave = rounded // 12
 
-    note = SARGAM_NOTES[note_index]
+    note = SARGAM_NOTES[rounded % 12]
+    octave = rounded // 12
 
     if octave > 0:
         note += "'" * octave
@@ -59,8 +44,8 @@ def frequency_to_sargam(frequency, tonic="C"):
     return note
 
 
-def load_audio(audio_path, target_sr=22050):
-    audio, sample_rate = sf.read(
+def load_audio(audio_path):
+    audio, sr = sf.read(
         audio_path,
         dtype="float32",
         always_2d=True
@@ -69,54 +54,41 @@ def load_audio(audio_path, target_sr=22050):
     if audio.size == 0:
         raise ValueError("Audio file is empty.")
 
-    # Convert stereo to mono.
     audio = np.mean(audio, axis=1)
 
-    # Resample without librosa.
-    if sample_rate != target_sr:
-        old_times = np.arange(len(audio)) / sample_rate
-        new_length = int(len(audio) * target_sr / sample_rate)
-        new_times = np.arange(new_length) / target_sr
+    if sr != SAMPLE_RATE:
+        old_times = np.arange(len(audio)) / sr
+        new_length = int(len(audio) * SAMPLE_RATE / sr)
+        new_times = np.arange(new_length) / SAMPLE_RATE
 
         audio = np.interp(
-            new_times,
-            old_times,
-            audio
+            new_times, old_times, audio
         ).astype(np.float32)
 
     if not np.all(np.isfinite(audio)):
         raise ValueError("Audio contains invalid values.")
 
-    return audio, target_sr
+    return audio
 
 
-def detect_pitch(frame, sample_rate):
-    # Ignore very quiet frames.
+def detect_pitch(frame):
     rms = np.sqrt(np.mean(frame * frame))
 
     if rms < 0.008:
         return None
 
-    window = np.hanning(len(frame))
-    spectrum = np.abs(np.fft.rfft(frame * window))
-
-    if len(spectrum) < 10:
-        return None
+    windowed = frame * np.hanning(len(frame))
+    spectrum = np.abs(np.fft.rfft(windowed))
 
     frequencies = (
-        np.arange(len(spectrum)) * sample_rate / len(frame)
+        np.arange(len(spectrum)) * SAMPLE_RATE / len(frame)
     )
 
-    # Restrict the fundamental frequency search.
+    # Search for fundamental frequencies between 75 and 850 Hz.
     valid = np.where(
-        (frequencies >= 65) &
-        (frequencies <= 1000)
+        (frequencies >= 75) & (frequencies <= 850)
     )[0]
 
-    if len(valid) == 0:
-        return None
-
-    # Find local spectral peaks.
     peaks = valid[
         (spectrum[valid] > spectrum[valid - 1]) &
         (spectrum[valid] >= spectrum[valid + 1])
@@ -126,29 +98,25 @@ def detect_pitch(frame, sample_rate):
         return None
 
     best_frequency = None
-    best_score = 0.0
+    best_score = -1
 
-    # Score candidates using their harmonic strengths.
+    # Harmonic scoring helps favour a fundamental over an overtone.
     for peak in peaks:
         candidate = frequencies[peak]
-
-        if candidate <= 0:
-            continue
-
         score = 0.0
 
         for harmonic in range(1, 6):
-            target_frequency = candidate * harmonic
+            target = candidate * harmonic
 
-            if target_frequency >= sample_rate / 2:
+            if target >= SAMPLE_RATE / 2:
                 break
 
-            target_bin = int(round(
-                target_frequency * len(frame) / sample_rate
+            index = int(round(
+                target * len(frame) / SAMPLE_RATE
             ))
 
-            if target_bin < len(spectrum):
-                score += spectrum[target_bin] / np.sqrt(harmonic)
+            if index < len(spectrum):
+                score += spectrum[index] / np.sqrt(harmonic)
 
         if score > best_score:
             best_score = score
@@ -157,60 +125,32 @@ def detect_pitch(frame, sample_rate):
     if best_frequency is None:
         return None
 
-    # Refine the frequency using neighbouring FFT bins.
-    peak_bin = int(round(
-        best_frequency * len(frame) / sample_rate
-    ))
-
-    if 1 <= peak_bin < len(spectrum) - 1:
-        left = spectrum[peak_bin - 1]
-        middle = spectrum[peak_bin]
-        right = spectrum[peak_bin + 1]
-
-        denominator = left - 2 * middle + right
-
-        if abs(denominator) > 1e-10:
-            adjustment = 0.5 * (left - right) / denominator
-            adjustment = np.clip(adjustment, -1, 1)
-
-            best_frequency = (
-                peak_bin + adjustment
-            ) * sample_rate / len(frame)
-
     return float(best_frequency)
 
 
-def smooth_note_labels(notes, window=5):
-    result = list(notes)
-    half = window // 2
+def smooth_pitch_values(pitches):
+    result = list(pitches)
 
-    for i in range(len(notes)):
-        if notes[i] is None:
+    for i in range(1, len(pitches) - 1):
+        previous = pitches[i - 1]
+        current = pitches[i]
+        following = pitches[i + 1]
+
+        if previous is None or current is None or following is None:
             continue
 
-        start = max(0, i - half)
-        end = min(len(notes), i + half + 1)
-
-        nearby = [
-            note for note in notes[start:end]
-            if note is not None
-        ]
-
-        if nearby:
-            values, counts = np.unique(
-                nearby,
-                return_counts=True
-            )
-
-            majority = values[np.argmax(counts)]
-
-            if counts.max() >= 3 and nearby.count(notes[i]) <= 1:
-                result[i] = majority
+        # Remove isolated octave errors.
+        if (
+            abs(current - previous) > 11.5
+            and abs(current - following) > 11.5
+            and abs(previous - following) < 1.5
+        ):
+            result[i] = previous
 
     return result
 
 
-def fill_short_gaps(notes, max_gap_frames=2):
+def fill_short_gaps(notes, max_gap=2):
     result = list(notes)
     i = 0
 
@@ -224,13 +164,11 @@ def fill_short_gaps(notes, max_gap_frames=2):
         while i < len(result) and result[i] is None:
             i += 1
 
-        gap_length = i - start
-
         left = result[start - 1] if start > 0 else None
         right = result[i] if i < len(result) else None
 
         if (
-            gap_length <= max_gap_frames
+            i - start <= max_gap
             and left is not None
             and left == right
         ):
@@ -240,86 +178,82 @@ def fill_short_gaps(notes, max_gap_frames=2):
     return result
 
 
+def remove_short_events(events, min_duration):
+    if len(events) < 2:
+        return events
+
+    cleaned = []
+
+    for event in events:
+        if event["duration"] >= min_duration:
+            cleaned.append(event)
+
+        elif cleaned:
+            previous = cleaned[-1]
+
+            # Join a tiny fragment into the preceding note.
+            if previous["note"] == event["note"]:
+                previous["end"] = event["end"]
+                previous["duration"] = round(
+                    previous["end"] - previous["start"], 2
+                )
+
+    return cleaned
+
+
 def extract_sargam(
     audio_path,
     tonic="C",
-    min_duration=0.12,
+    min_duration=0.16,
     probability_threshold=0.65
 ):
     if tonic not in TONIC_FREQUENCIES:
         raise ValueError(f"Unsupported tonic: {tonic}")
 
-    audio, sample_rate = load_audio(audio_path)
+    audio = load_audio(audio_path)
 
-    if len(audio) == 0:
-        raise ValueError("Audio file is empty.")
+    if len(audio) < FRAME_LENGTH:
+        raise ValueError("Audio is too short for analysis.")
 
-    # Small, independent frames keep memory usage low.
-    frame_length = 4096
-    hop_length = 512
+    pitches = []
+    times = []
 
-    labels = []
-    frame_times = []
+    for start in range(
+        0,
+        len(audio) - FRAME_LENGTH + 1,
+        HOP_LENGTH
+    ):
+        frame = audio[start:start + FRAME_LENGTH]
 
-    for start in range(0, len(audio) - frame_length + 1, hop_length):
-        frame = audio[start:start + frame_length]
-
-        pitch = detect_pitch(frame, sample_rate)
-
-        if pitch is None:
-            labels.append(None)
-        else:
-            labels.append(
-                frequency_to_sargam(pitch, tonic)
-            )
-
-        frame_times.append(
-            (start + frame_length / 2) / sample_rate
+        pitches.append(detect_pitch(frame))
+        times.append(
+            (start + FRAME_LENGTH / 2) / SAMPLE_RATE
         )
 
-    if not labels:
-        raise ValueError(
-            "Audio is too short for pitch analysis."
-        )
+    pitches = smooth_pitch_values(pitches)
 
-    labels = smooth_note_labels(labels, window=5)
-    labels = fill_short_gaps(labels, max_gap_frames=2)
+    labels = [
+        frequency_to_sargam(pitch, tonic)
+        if pitch is not None else None
+        for pitch in pitches
+    ]
+
+    labels = fill_short_gaps(labels)
 
     events = []
-
     current_note = labels[0]
     start_frame = 0
 
     for i in range(1, len(labels)):
-        note = labels[i]
-
-        if note == current_note:
+        if labels[i] == current_note:
             continue
 
         if current_note is not None:
-            start_time = frame_times[start_frame]
-            end_time = frame_times[i - 1] + hop_length / sample_rate
+            start_time = times[start_frame]
+            end_time = times[i - 1] + HOP_LENGTH / SAMPLE_RATE
 
             duration = end_time - start_time
 
-            if duration >= min_duration:
-                events.append({
-                    "note": current_note,
-                    "start": round(start_time, 2),
-                    "end": round(end_time, 2),
-                    "duration": round(duration, 2)
-                })
-
-        current_note = note
-        start_frame = i
-
-    if current_note is not None:
-        start_time = frame_times[start_frame]
-        end_time = frame_times[-1] + hop_length / sample_rate
-
-        duration = end_time - start_time
-
-        if duration >= min_duration:
             events.append({
                 "note": current_note,
                 "start": round(start_time, 2),
@@ -327,9 +261,23 @@ def extract_sargam(
                 "duration": round(duration, 2)
             })
 
+        current_note = labels[i]
+        start_frame = i
+
+    if current_note is not None:
+        start_time = times[start_frame]
+        end_time = times[-1] + HOP_LENGTH / SAMPLE_RATE
+
+        events.append({
+            "note": current_note,
+            "start": round(start_time, 2),
+            "end": round(end_time, 2),
+            "duration": round(end_time - start_time, 2)
+        })
+
+    events = remove_short_events(events, min_duration)
+
     if not events:
-        raise ValueError(
-            "No clear melody detected. Try cleaner audio."
-        )
+        raise ValueError("No clear melody detected.")
 
     return events
